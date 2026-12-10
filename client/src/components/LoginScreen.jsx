@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bot, Lock, User, ArrowRight, AlertCircle } from 'lucide-react';
+import { Terminal, Lock, User, ArrowRight, AlertCircle } from 'lucide-react';
 
 export default function LoginScreen({ onLogin }) {
   const [username, setUsername] = useState('admin');
@@ -22,41 +22,41 @@ export default function LoginScreen({ onLogin }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-950/40 via-slate-950 to-slate-950 flex items-center justify-center p-4">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-2xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-xl p-8 shadow-2xl shadow-black/60"
-      >
-        <div className="flex items-center gap-3.5 mb-7">
-          <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center shadow-lg shadow-blue-600/30">
-            <Bot className="w-6 h-6 text-white" />
+    <div className="min-h-screen flex items-center justify-center p-4" style={{ backgroundColor: 'var(--bg)' }}>
+      <form onSubmit={handleSubmit} className="os-panel w-full max-w-md p-8">
+        <div className="flex items-center gap-3.5 pb-6 mb-6" style={{ borderBottom: '1px solid var(--hairline)' }}>
+          <div
+            className="h-10 w-10 rounded flex items-center justify-center"
+            style={{ backgroundColor: 'var(--accent-soft)', border: '1px solid var(--accent-border)', color: 'var(--accent-strong)' }}
+          >
+            <Terminal className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-white">Zalo AI Bot Studio</h1>
-            <p className="text-xs text-slate-400">Đăng nhập để quản lý Webhook &amp; AI</p>
+            <div className="os-label">ZALO BOT SPEC // AUTH</div>
+            <h1 className="text-lg font-semibold tracking-tight mt-0.5">Zalo AI Bot Studio</h1>
           </div>
         </div>
 
         <div className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Tên đăng nhập</label>
+            <label className="os-label block mb-1.5">Tên đăng nhập</label>
             <div className="relative">
-              <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <User className="w-4 h-4 os-muted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoComplete="username"
                 required
-                className="w-full rounded-xl border border-slate-700/80 bg-slate-950/80 pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition"
+                className="os-input w-full pl-9 pr-3 py-2 text-sm"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Mật khẩu</label>
+            <label className="os-label block mb-1.5">Mật khẩu</label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 os-muted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="password"
                 value={password}
@@ -64,15 +64,18 @@ export default function LoginScreen({ onLogin }) {
                 placeholder="Nhập mật khẩu quản trị"
                 autoComplete="current-password"
                 required
-                className="w-full rounded-xl border border-slate-700/80 bg-slate-950/80 pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition"
+                className="os-input w-full pl-9 pr-3 py-2 text-sm"
               />
             </div>
           </div>
         </div>
 
         {error && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
-            <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+          <div
+            className="mt-4 flex items-center gap-2 rounded px-3 py-2 text-xs"
+            style={{ border: '1px solid rgba(239, 68, 68, 0.4)', backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#f87171' }}
+          >
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
@@ -80,9 +83,9 @@ export default function LoginScreen({ onLogin }) {
         <button
           type="submit"
           disabled={loading}
-          className="mt-6 w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition cursor-pointer"
+          className="os-btn-primary mt-6 w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider disabled:opacity-60"
         >
-          <span>{loading ? 'Đang đăng nhập...' : 'Đăng nhập'}</span>
+          <span>{loading ? 'Đang xác thực...' : 'Đăng nhập'}</span>
           {!loading && <ArrowRight className="w-4 h-4" />}
         </button>
       </form>

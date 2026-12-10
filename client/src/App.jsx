@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Toaster, toast } from 'sonner';
 import {
-  Bot,
+  Terminal,
   LayoutDashboard,
   Webhook,
   Sparkles,
@@ -13,6 +13,8 @@ import {
   LogOut,
   Menu,
   X,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { apiRequest } from './api.js';
 import LoginScreen from './components/LoginScreen.jsx';
@@ -24,14 +26,15 @@ import RulesTab from './components/RulesTab.jsx';
 import LogsTab from './components/LogsTab.jsx';
 
 const TABS = [
-  { id: 'overview', label: 'Tổng quan & Test Bot', icon: LayoutDashboard },
-  { id: 'zalo', label: 'Zalo Webhook & Key', icon: Webhook },
-  { id: 'ai', label: 'Cấu hình AI & Prompt', icon: Sparkles },
-  { id: 'rules', label: 'Luật trả lời nhanh', icon: Zap },
-  { id: 'logs', label: 'Nhật ký Webhook', icon: ScrollText },
+  { id: 'overview', code: '01', label: 'Tổng quan & Test Bot', icon: LayoutDashboard },
+  { id: 'zalo', code: '02', label: 'Zalo Webhook & Key', icon: Webhook },
+  { id: 'ai', code: '03', label: 'Cấu hình AI & Prompt', icon: Sparkles },
+  { id: 'rules', code: '04', label: 'Luật trả lời nhanh', icon: Zap },
+  { id: 'logs', code: '05', label: 'Nhật ký Webhook', icon: ScrollText },
 ];
 
 export default function App() {
+  const [theme, setTheme] = useState(() => localStorage.getItem('zalo_bot_theme') || 'dark');
   const [authChecked, setAuthChecked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [username, setUsername] = useState('admin');
@@ -47,6 +50,11 @@ export default function App() {
   const [changePassOpen, setChangePassOpen] = useState(false);
 
   const webhookUrl = `${window.location.origin}/webhook/zalo`;
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('zalo_bot_theme', theme);
+  }, [theme]);
 
   const showToast = useCallback((msg, type = 'success') => {
     if (type === 'error') toast.error(msg);
@@ -154,7 +162,7 @@ export default function App() {
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-sm text-slate-400">
+      <div className="min-h-screen flex items-center justify-center text-xs os-muted uppercase tracking-widest">
         Đang kiểm tra phiên đăng nhập...
       </div>
     );
@@ -163,7 +171,7 @@ export default function App() {
   if (!authenticated) {
     return (
       <>
-        <Toaster richColors position="bottom-right" theme="dark" />
+        <Toaster richColors position="bottom-right" theme={theme} />
         <LoginScreen onLogin={handleLogin} />
       </>
     );
@@ -173,42 +181,75 @@ export default function App() {
 
   return (
     <>
-      <Toaster richColors position="bottom-right" theme="dark" />
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col lg:flex-row">
+      <Toaster richColors position="bottom-right" theme={theme} />
+      <div className="min-h-screen flex flex-col lg:flex-row">
         {/* Mobile header */}
-        <div className="lg:hidden flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-4 py-3">
+        <div
+          className="lg:hidden flex items-center justify-between px-4 py-3"
+          style={{ borderBottom: '1px solid var(--hairline)', backgroundColor: 'var(--bg-elevated)' }}
+        >
           <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
-              <Bot className="w-4 h-4 text-white" />
-            </div>
-            <span className="font-bold text-sm">Zalo AI Bot</span>
+            <Terminal className="w-4 h-4 os-accent" />
+            <span className="font-semibold text-sm">Zalo AI Bot</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800"
-          >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              className="os-btn p-1.5"
+              title="Đổi giao diện Sáng / Tối"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="os-btn p-1.5"
+            >
+              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
 
         {/* Sidebar */}
         <aside
-          className={`${
-            mobileMenuOpen ? 'flex' : 'hidden'
-          } lg:flex w-full lg:w-72 shrink-0 flex-col border-b lg:border-b-0 lg:border-r border-slate-800/80 bg-slate-900/60 backdrop-blur-xl p-5 gap-6`}
+          className={`${mobileMenuOpen ? 'flex' : 'hidden'} lg:flex w-full lg:w-72 shrink-0 flex-col p-5 gap-6`}
+          style={{
+            borderRight: '1px solid var(--hairline)',
+            backgroundColor: 'var(--bg-elevated)',
+          }}
         >
-          <div className="hidden lg:flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center shadow-lg shadow-blue-600/25">
-              <Bot className="w-5 h-5 text-white" />
+          <div className="hidden lg:flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div
+                className="h-9 w-9 rounded flex items-center justify-center"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent-strong)',
+                }}
+              >
+                <Terminal className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="font-semibold text-sm tracking-tight">Zalo AI Bot</div>
+                <div className="os-label" style={{ fontSize: '10px' }}>
+                  SPEC // STUDIO
+                </div>
+              </div>
             </div>
-            <div>
-              <div className="font-bold text-base tracking-tight text-white">Zalo AI Bot</div>
-              <div className="text-xs text-slate-400">Webhook &amp; AI Studio</div>
-            </div>
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              className="os-btn p-1.5"
+              title="Đổi giao diện Sáng / Tối"
+            >
+              {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
           </div>
 
-          <nav className="flex flex-col gap-1.5">
+          <nav className="flex flex-col gap-1">
+            <div className="os-label px-2 mb-1.5">Điều hướng</div>
             {TABS.map((t) => {
               const Icon = t.icon;
               const isActive = activeTab === t.id;
@@ -223,54 +264,64 @@ export default function App() {
                     if (t.id === 'rules') loadRules();
                     if (t.id === 'overview') loadStats();
                   }}
-                  className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition cursor-pointer ${
+                  className="flex items-center gap-2.5 rounded px-3 py-2 text-xs font-medium transition cursor-pointer text-left"
+                  style={
                     isActive
-                      ? 'bg-blue-600/15 text-blue-300 border border-blue-500/30 shadow-sm'
-                      : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border border-transparent'
-                  }`}
+                      ? {
+                          backgroundColor: 'var(--accent-soft)',
+                          border: '1px solid var(--accent-border)',
+                          color: 'var(--accent-strong)',
+                        }
+                      : {
+                          border: '1px solid transparent',
+                          color: 'var(--ink-dim)',
+                        }
+                  }
                 >
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-blue-400' : 'text-slate-500'}`} />
-                  <span>{t.label}</span>
+                  <span className="text-[10px] opacity-60">{t.code}</span>
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{t.label}</span>
                 </button>
               );
             })}
           </nav>
 
-          <div className="mt-auto rounded-2xl border border-slate-800 bg-slate-900/90 p-4 space-y-3">
+          <div className="mt-auto os-subpanel p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-200">Trạng thái Bot</span>
+              <span className="os-label">Trạng thái Bot</span>
               <button
                 type="button"
                 role="switch"
                 aria-checked={Boolean(config?.botEnabled)}
                 onClick={() => handleToggleBot(!config?.botEnabled)}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition cursor-pointer ${
-                  config?.botEnabled ? 'bg-emerald-500' : 'bg-slate-700'
-                }`}
+                className="relative inline-flex h-5 w-10 items-center rounded-full transition cursor-pointer"
+                style={{ backgroundColor: config?.botEnabled ? 'var(--accent)' : 'var(--hairline)' }}
               >
                 <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                    config?.botEnabled ? 'translate-x-6' : 'translate-x-1'
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                    config?.botEnabled ? 'translate-x-5' : 'translate-x-1'
                   }`}
                 />
               </button>
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-400">
+            <div className="flex items-center gap-2 text-xs os-muted">
               <span
-                className={`h-2 w-2 rounded-full ${
-                  config?.botEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
-                }`}
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: config?.botEnabled ? '#22c55e' : 'var(--ink-dim)' }}
               />
-              <span>{config?.botEnabled ? 'Bot đang BẬT (tự động trả lời)' : 'Bot đang TẠM TẮT'}</span>
+              <span>{config?.botEnabled ? 'ONLINE // Tự động trả lời' : 'PAUSED // Tạm tắt'}</span>
             </div>
 
-            <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-slate-400 truncate">{username}</span>
+            <div
+              className="pt-3 flex items-center justify-between gap-2"
+              style={{ borderTop: '1px solid var(--frame-line)' }}
+            >
+              <span className="text-xs os-muted truncate">{username}</span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setChangePassOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer"
+                  className="os-btn inline-flex items-center gap-1 px-2 py-1 text-[11px]"
                 >
                   <KeyRound className="w-3 h-3" />
                   Đổi MK
@@ -278,7 +329,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center gap-1 rounded-lg bg-red-500/15 border border-red-500/30 px-2 py-1 text-[11px] font-medium text-red-300 hover:bg-red-500/25 transition cursor-pointer"
+                  className="os-btn-danger inline-flex items-center gap-1 px-2 py-1 text-[11px]"
                 >
                   <LogOut className="w-3 h-3" />
                   Thoát
@@ -290,22 +341,21 @@ export default function App() {
 
         {/* Main Content */}
         <main className="flex-1 p-5 lg:p-8 max-w-6xl w-full mx-auto">
-          <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-7">
+          <header
+            className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 mb-7"
+            style={{ borderBottom: '1px solid var(--hairline)' }}
+          >
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-white">{currentTabObj.label}</h1>
-              <p className="text-sm text-slate-400 mt-0.5">
-                Quản lý webhook Zalo Bot, API key AI, prompt tùy biến và kiểm thử trực tiếp
-              </p>
+              <div className="os-label mb-1">
+                SECTION {currentTabObj.code} // ZALO BOT PLATFORM
+              </div>
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">{currentTabObj.label}</h1>
             </div>
-            <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2 text-xs">
-              <span className="text-slate-400 font-medium">Webhook:</span>
-              <code className="text-blue-300 font-mono truncate max-w-[220px] sm:max-w-xs">{webhookUrl}</code>
-              <button
-                type="button"
-                onClick={copyWebhook}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2.5 py-1 font-medium text-slate-200 transition cursor-pointer"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            <div className="os-panel flex items-center gap-2 px-3 py-1.5 text-xs">
+              <span className="os-label">WEBHOOK</span>
+              <code className="os-accent truncate max-w-[200px] sm:max-w-xs">{webhookUrl}</code>
+              <button type="button" onClick={copyWebhook} className="os-btn inline-flex items-center gap-1 px-2 py-1 text-[11px]">
+                {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                 <span>{copied ? 'Đã chép' : 'Copy'}</span>
               </button>
             </div>

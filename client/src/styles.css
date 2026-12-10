@@ -1,9 +1,135 @@
 @import "tailwindcss";
 
+:root,
+[data-theme="dark"] {
+  --bg: #0a0908;
+  --bg-elevated: #12100b;
+  --bg-subtle: #181510;
+  --ink: #ece6d6;
+  --ink-dim: #a89f8c;
+  --hairline: rgba(236, 230, 214, 0.14);
+  --frame-line: rgba(236, 230, 214, 0.09);
+  --accent: #c96f4b;
+  --accent-strong: #d89074;
+  --accent-ember: #d25929;
+  --accent-border: #713c27;
+  --accent-soft: rgba(201, 111, 75, 0.14);
+}
+
+[data-theme="light"] {
+  --bg: #f2efe3;
+  --bg-elevated: #f7f5ec;
+  --bg-subtle: #eae5d5;
+  --ink: #33322f;
+  --ink-dim: #6f6a5c;
+  --hairline: rgba(40, 36, 28, 0.2);
+  --frame-line: rgba(40, 36, 28, 0.12);
+  --accent: #c96f4b;
+  --accent-strong: #a64f2c;
+  --accent-ember: #bc5025;
+  --accent-border: #d9b8ab;
+  --accent-soft: rgba(201, 111, 75, 0.12);
+}
+
 @layer base {
   body {
-    @apply bg-slate-950 text-slate-100 antialiased selection:bg-blue-600/30 selection:text-blue-200;
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    background-color: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
+
+  ::selection {
+    background: rgba(201, 111, 75, 0.28);
+    color: var(--ink);
+  }
+}
+
+.os-panel {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+}
+
+.os-subpanel {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--frame-line);
+  border-radius: 4px;
+}
+
+.os-input {
+  background-color: var(--bg);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
+  border-radius: 4px;
+  transition: border-color 0.15s ease;
+}
+
+.os-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.os-input::placeholder {
+  color: var(--ink-dim);
+  opacity: 0.7;
+}
+
+.os-btn {
+  border: 1px solid var(--hairline);
+  background-color: var(--bg-subtle);
+  color: var(--ink);
+  border-radius: 4px;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.os-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.os-btn-primary {
+  border: 1px solid var(--accent-ember);
+  background-color: var(--accent);
+  color: #fffaf5;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.os-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-ember);
+}
+
+.os-btn-danger {
+  border: 1px solid rgba(220, 38, 38, 0.4);
+  background-color: rgba(220, 38, 38, 0.1);
+  color: #f87171;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.os-btn-danger:hover:not(:disabled) {
+  background-color: rgba(220, 38, 38, 0.2);
+}
+
+.os-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-dim);
+}
+
+.os-muted {
+  color: var(--ink-dim);
+}
+
+.os-accent {
+  color: var(--accent-strong);
 }
 
 /* Subtle custom scrollbar */
@@ -15,9 +141,6 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.45);
+  background: var(--hairline);
+  border-radius: 3px;
 }
