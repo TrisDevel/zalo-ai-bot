@@ -12,6 +12,7 @@ import {
   callZaloBotApi,
 } from './zalo.js';
 import { generateAIReply } from './ai.js';
+import { executeTool } from './tools.js';
 import {
   signSession,
   getSessionFromRequest,
@@ -108,22 +109,67 @@ async function processIncomingMessage(store, { source, userId, text, eventType, 
   }
 
   const matchedRule = store.matchRule(text);
+  const patternMatchedTools = typeof store.matchTools === 'function' ? store.matchTools(text) : [];
+  const customEdges = Array.isArray(config.flowEdges) ? config.flowEdges : [];
+  const allTools = typeof store.getTools === 'function' ? store.getTools() : [];
+
+  // Also trigger any Tools explicitly wired from the matched Rule via custom flowEdges!
+  const wiredTools = [];
+  if (matchedRule) {
+    const linkedToolIds = new Set(
+      customEdges.filter((e) => e.source === matchedRule.id).map((e) => e.target)
+    );
+    for (const t of allTools) {
+      if (t.enabled && linkedToolIds.has(t.id)) {
+        wiredTools.push(t);
+      }
+    }
+  }
+
+  // Merge unique tools (wired tools + pattern-matched tools)
+  const toolMap = new Map();
+  for (const t of [...wiredTools, ...patternMatchedTools]) {
+    toolMap.set(t.id, t);
+  }
+  const matchedTools = [...toolMap.values()];
+
   let reply = '';
   let replySource = 'ai';
   let aiMeta = { provider: config.ai.provider, model: config.ai.model };
   let aiError = null;
+  let toolResults = [];
 
-  if (matchedRule && matchedRule.mode === 'direct') {
+  // If a Rule is explicitly wired to a Tool, let the Tool + AI pipeline run instead of short-circuiting direct!
+  if (matchedRule && matchedRule.mode === 'direct' && wiredTools.length === 0) {
     reply = matchedRule.reply;
     replySource = 'rule';
   } else {
     const history = store.getHistory(userId, config.ai.historyLimit);
-    const contextNote = matchedRule && matchedRule.mode === 'context' ? matchedRule.reply : '';
+    const contextParts = [];
+    if (matchedRule && matchedRule.mode === 'context') {
+      contextParts.push(matchedRule.reply);
+    }
+
+    if (matchedTools.length > 0) {
+      toolResults = await Promise.all(matchedTools.map((t) => executeTool(t, text)));
+      for (const tr of toolResults) {
+        if (tr.ok) {
+          contextParts.push(
+            `[Dữ liệu thời gian thực từ Tool API "${tr.toolName}"]:\n${tr.text}\nHãy sử dụng chính xác dữ liệu trên để trả lời câu hỏi của người dùng bằng tiếng Việt tự nhiên, ngắn gọn.`
+          );
+        } else {
+          contextParts.push(
+            `[Tool API "${tr.toolName}" gặp lỗi: ${tr.error}] — Hãy báo ngắn gọn rằng hiện không lấy được dữ liệu từ API.`
+          );
+        }
+      }
+    }
+
     const result = await generateAIReply({
       aiConfig: config.ai,
       history,
       userMessage: text,
-      contextNote,
+      contextNote: contextParts.join('\n\n'),
       fallbackMessage: config.messages.fallbackMessage,
     });
     reply = result.reply;
@@ -146,13 +192,18 @@ async function processIncomingMessage(store, { source, userId, text, eventType, 
     });
   }
 
+  const toolLabel =
+    toolResults.length > 0
+      ? ` + Tool(${toolResults.map((t) => t.toolName).join(', ')})`
+      : '';
+
   const log = store.addLog({
     source,
     userId,
     userMessage: text,
     matchedRule: matchedRule ? matchedRule.name : null,
     replySource,
-    aiProvider: replySource === 'ai' ? `${aiMeta.provider} (${aiMeta.model})` : 'Rule',
+    aiProvider: replySource === 'ai' ? `${aiMeta.provider} (${aiMeta.model})${toolLabel}` : 'Rule',
     reply,
     status: aiError ? 'error' : 'ok',
     error: aiError,
@@ -165,6 +216,7 @@ async function processIncomingMessage(store, { source, userId, text, eventType, 
     reply,
     replySource,
     matchedRule: matchedRule ? matchedRule.name : null,
+    toolCalls: toolResults,
     aiMeta,
     aiError,
     zaloResult,
@@ -203,6 +255,33 @@ export function createAppServer({ storePath, databaseUrl, adminUser, adminPasswo
           ok: true,
           db: store instanceof PostgresStore ? 'postgres' : 'json',
           uptime: Math.round(process.uptime()),
+        });
+      }
+
+      // Built-in random lunch spot API (<= 500m around Viettel Complex 285 CMT8, Q.10, HCM)
+      if (req.method === 'GET' && pathname === '/api/public/lunch-cmt8') {
+        const spots = [
+          { name: 'Bao Bei', address: 'Tầng 2, Viettel Complex (285 CMT8)', distance: '0m', category: 'Món Hoa / Dimsum', note: 'Máy lạnh, set cơm văn phòng' },
+          { name: 'Manwah', address: 'Tầng 2, Viettel Complex (285 CMT8)', distance: '0m', category: 'Lẩu Đài Loan', note: 'Hợp đi nhóm đông, ngồi thoải mái' },
+          { name: 'Chay Express', address: 'Tầng G, Viettel Complex (285 CMT8)', distance: '0m', category: 'Đồ chay', note: 'Cơm chay, mì chay nhẹ bụng' },
+          { name: 'Cơm văn phòng Gác Bếp', address: '285/53 Cách Mạng Tháng Tám, P.12, Q.10', distance: '~100m', category: 'Cơm nhà', note: 'Đổi món mỗi ngày, giá bình dân, ra món nhanh' },
+          { name: 'Hội An Quán', address: '285/94A Cách Mạng Tháng Tám, P.12, Q.10', distance: '~150m', category: 'Miền Trung', note: 'Cơm gà Hội An, mì Quảng, hến xào, nhiều cây xanh' },
+          { name: 'Tiệm Ăn Vui Vẻ', address: '285/101 Cách Mạng Tháng Tám, P.12, Q.10', distance: '~170m', category: 'Mì / Sủi cảo', note: 'Mì, sủi cảo, hoành thánh' },
+          { name: 'Tấn Tài - Cơm Gà Xối Mỡ', address: '285/103 Cách Mạng Tháng Tám, P.12, Q.10', distance: '~180m', category: 'Cơm gà', note: 'Cơm gà xối mỡ giòn, chắc bụng' },
+          { name: 'Bếp Minh Ngọc', address: '285/125/19 Cách Mạng Tháng Tám, P.12, Q.10', distance: '~250m', category: 'Phở / Bún cá', note: 'Phở bò vị Bắc (trong tuần), bún cá (cuối tuần)' },
+          { name: 'Phở Bắc Bình (Vân Cù Nam Định)', address: '182 Cách Mạng Tháng Tám, Q.3', distance: '~450m', category: 'Phở Bắc', note: 'Phở bò chuẩn vị Bắc ngay mặt tiền CMT8' },
+          { name: 'Matsuya', address: 'Vòng xoay Dân Chủ / đầu đường CMT8', distance: '~450m', category: 'Cơm Nhật', note: 'Cơm bò Gyumeshi, cà ri Nhật, máy lạnh, ăn nhanh' },
+          { name: 'Cơm Niêu Hà Đô', address: 'Đường Số 4, Hà Đô Centrosa (đi thông hẻm 285)', distance: '~300m', category: 'Cơm niêu', note: 'Cơm niêu 3 miền, máy lạnh sạch sẽ' },
+          { name: 'Ẩm Thực Trần Đà Nẵng', address: 'Tòa Jasmine 1, 200 Ba Tháng Hai (Hà Đô)', distance: '~350m', category: 'Miền Trung', note: 'Bánh tráng cuốn thịt heo, mì Quảng' },
+          { name: 'Phố Hàng Phở', address: 'Đường Số 4, Hà Đô Centrosa', distance: '~300m', category: 'Phở', note: 'Khu shophouse mát mẻ' },
+          { name: 'Cozy Bistro', address: 'Đường Số 4, Hà Đô Centrosa', distance: '~300m', category: 'Bistro / Ăn nhanh', note: 'Gọn nhẹ, không gian cafe' },
+        ];
+        const shuffled = [...spots].sort(() => Math.random() - 0.5);
+        return sendJson(res, 200, {
+          ok: true,
+          area: 'Quanh Tòa nhà Viettel Complex (285 CMT8, Q.10) - đi bộ <= 500m',
+          pick: shuffled[0],
+          alternatives: [shuffled[1], shuffled[2]],
         });
       }
 
@@ -509,6 +588,41 @@ export function createAppServer({ storePath, databaseUrl, adminUser, adminPasswo
         const id = pathname.slice('/api/rules/'.length);
         const removed = store.deleteRule(id);
         if (!removed) return sendJson(res, 404, { ok: false, error: 'Không tìm thấy rule.' });
+        return sendJson(res, 200, { ok: true });
+      }
+
+      // Tool Calling APIs
+      if (req.method === 'GET' && pathname === '/api/tools') {
+        return sendJson(res, 200, { ok: true, tools: store.getTools() });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/tools/test') {
+        const body = JSON.parse((await readRawBody(req)) || '{}');
+        const result = await executeTool(body, body.sampleMessage || '');
+        return sendJson(res, 200, { ok: true, result });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/tools') {
+        const body = JSON.parse((await readRawBody(req)) || '{}');
+        if (!body.pattern || !body.url) {
+          return sendJson(res, 400, { ok: false, error: 'Vui lòng nhập từ khóa (pattern) và URL API.' });
+        }
+        const tool = store.addTool(body);
+        return sendJson(res, 201, { ok: true, tool });
+      }
+
+      if (req.method === 'PUT' && pathname.startsWith('/api/tools/')) {
+        const id = pathname.slice('/api/tools/'.length);
+        const body = JSON.parse((await readRawBody(req)) || '{}');
+        const updated = store.updateTool(id, body);
+        if (!updated) return sendJson(res, 404, { ok: false, error: 'Không tìm thấy tool.' });
+        return sendJson(res, 200, { ok: true, tool: updated });
+      }
+
+      if (req.method === 'DELETE' && pathname.startsWith('/api/tools/')) {
+        const id = pathname.slice('/api/tools/'.length);
+        const removed = store.deleteTool(id);
+        if (!removed) return sendJson(res, 404, { ok: false, error: 'Không tìm thấy tool.' });
         return sendJson(res, 200, { ok: true });
       }
 

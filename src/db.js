@@ -52,6 +52,21 @@ CREATE TABLE IF NOT EXISTS webhook_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_webhook_logs_created
   ON webhook_logs (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS tools (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  description TEXT NOT NULL DEFAULT '',
+  match_type TEXT NOT NULL DEFAULT 'regex',
+  pattern TEXT NOT NULL,
+  method TEXT NOT NULL DEFAULT 'GET',
+  url TEXT NOT NULL,
+  headers JSONB NOT NULL DEFAULT '{}'::jsonb,
+  body_template TEXT NOT NULL DEFAULT '',
+  response_path TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 `;
 
 export class PostgresStore {
@@ -172,6 +187,41 @@ export class PostgresStore {
     }
     const { rows: finalRules } = await this.pool.query('SELECT * FROM rules ORDER BY created_at DESC');
 
+    const { rows: toolRows } = await this.pool.query('SELECT * FROM tools ORDER BY created_at DESC');
+    if (toolRows.length === 0 && !settingsMap.toolsSeeded) {
+      for (const t of defaults.tools || []) {
+        await this.pool.query(
+          `INSERT INTO tools (id, name, enabled, description, match_type, pattern, method, url, headers, body_template, response_path)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11) ON CONFLICT (id) DO NOTHING`,
+          [t.id, t.name, t.enabled, t.description, t.matchType, t.pattern, t.method, t.url, JSON.stringify(t.headers || {}), t.bodyTemplate || '', t.responsePath || '']
+        );
+      }
+      await this.upsertSetting('toolsSeeded', true);
+      await this.upsertSetting('funFactSeeded', true);
+    } else if (!settingsMap.funFactSeeded) {
+      const funFact = (defaults.tools || []).find((t) => t.id === 'tool-fun-fact');
+      if (funFact) {
+        await this.pool.query(
+          `INSERT INTO tools (id, name, enabled, description, match_type, pattern, method, url, headers, body_template, response_path)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11) ON CONFLICT (id) DO NOTHING`,
+          [funFact.id, funFact.name, funFact.enabled, funFact.description, funFact.matchType, funFact.pattern, funFact.method, funFact.url, JSON.stringify(funFact.headers || {}), funFact.bodyTemplate || '', funFact.responsePath || '']
+        );
+      }
+      await this.upsertSetting('funFactSeeded', true);
+    }
+    if (!settingsMap.lunchToolSeeded) {
+      const lunchTool = (defaults.tools || []).find((t) => t.id === 'tool-lunch-cmt8');
+      if (lunchTool) {
+        await this.pool.query(
+          `INSERT INTO tools (id, name, enabled, description, match_type, pattern, method, url, headers, body_template, response_path)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11) ON CONFLICT (id) DO NOTHING`,
+          [lunchTool.id, lunchTool.name, lunchTool.enabled, lunchTool.description, lunchTool.matchType, lunchTool.pattern, lunchTool.method, lunchTool.url, JSON.stringify(lunchTool.headers || {}), lunchTool.bodyTemplate || '', lunchTool.responsePath || '']
+        );
+      }
+      await this.upsertSetting('lunchToolSeeded', true);
+    }
+    const { rows: finalTools } = await this.pool.query('SELECT * FROM tools ORDER BY created_at DESC');
+
     const { rows: logRows } = await this.pool.query(
       'SELECT * FROM webhook_logs ORDER BY created_at DESC LIMIT 200'
     );
@@ -201,6 +251,19 @@ export class PostgresStore {
         pattern: r.pattern,
         mode: r.mode,
         reply: r.reply,
+      })),
+      tools: finalTools.map((t) => ({
+        id: t.id,
+        name: t.name,
+        enabled: t.enabled,
+        description: t.description || '',
+        matchType: t.match_type,
+        pattern: t.pattern,
+        method: t.method || 'GET',
+        url: t.url,
+        headers: t.headers || {},
+        bodyTemplate: t.body_template || '',
+        responsePath: t.response_path || '',
       })),
       logs: logRows.map((l) => ({
         id: l.id,
@@ -306,6 +369,7 @@ export class PostgresStore {
         historyLimit: config.ai.historyLimit,
       },
       messages: { ...config.messages },
+      flowEdges: Array.isArray(config.flowEdges) ? config.flowEdges : [],
     };
   }
 
@@ -347,6 +411,18 @@ export class PostgresStore {
     if (patch.messages && typeof patch.messages === 'object') {
       if (typeof patch.messages.welcomeMessage === 'string') next.messages.welcomeMessage = patch.messages.welcomeMessage;
       if (typeof patch.messages.fallbackMessage === 'string') next.messages.fallbackMessage = patch.messages.fallbackMessage;
+    }
+
+    if (Array.isArray(patch.flowEdges)) {
+      next.flowEdges = patch.flowEdges
+        .filter((e) => e && e.source && e.target)
+        .map((e) => ({
+          id: String(e.id || `edge-${e.source}-${e.target}`),
+          source: String(e.source),
+          target: String(e.target),
+          sourceHandle: e.sourceHandle ? String(e.sourceHandle) : null,
+          targetHandle: e.targetHandle ? String(e.targetHandle) : null,
+        }));
     }
 
     this.state.config = next;
@@ -426,6 +502,97 @@ export class PostgresStore {
       }
     }
     return null;
+  }
+
+  getTools() {
+    return this.state.tools || [];
+  }
+
+  addTool(input) {
+    if (!Array.isArray(this.state.tools)) this.state.tools = [];
+    const tool = {
+      id: `tool-${crypto.randomBytes(4).toString('hex')}`,
+      name: String(input.name || 'Tool API mới').trim(),
+      enabled: input.enabled !== false,
+      description: String(input.description || '').trim(),
+      matchType: ['contains', 'exact', 'regex'].includes(input.matchType) ? input.matchType : 'regex',
+      pattern: String(input.pattern || '').trim(),
+      method: ['GET', 'POST', 'PUT'].includes(String(input.method || 'GET').toUpperCase())
+        ? String(input.method).toUpperCase()
+        : 'GET',
+      url: String(input.url || '').trim(),
+      headers: input.headers && typeof input.headers === 'object' ? input.headers : {},
+      bodyTemplate: String(input.bodyTemplate || ''),
+      responsePath: String(input.responsePath || '').trim(),
+    };
+    this.state.tools.unshift(tool);
+    this.pool
+      .query(
+        `INSERT INTO tools (id, name, enabled, description, match_type, pattern, method, url, headers, body_template, response_path)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11)`,
+        [tool.id, tool.name, tool.enabled, tool.description, tool.matchType, tool.pattern, tool.method, tool.url, JSON.stringify(tool.headers), tool.bodyTemplate, tool.responsePath]
+      )
+      .catch((e) => console.error('[db] addTool:', e.message));
+    return tool;
+  }
+
+  updateTool(id, patch) {
+    if (!Array.isArray(this.state.tools)) return null;
+    const idx = this.state.tools.findIndex((t) => t.id === id);
+    if (idx === -1) return null;
+    const current = this.state.tools[idx];
+    const updated = {
+      ...current,
+      name: patch.name !== undefined ? String(patch.name).trim() : current.name,
+      enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : current.enabled,
+      description: patch.description !== undefined ? String(patch.description).trim() : current.description,
+      matchType: ['contains', 'exact', 'regex'].includes(patch.matchType) ? patch.matchType : current.matchType,
+      pattern: patch.pattern !== undefined ? String(patch.pattern).trim() : current.pattern,
+      method: ['GET', 'POST', 'PUT'].includes(String(patch.method || '').toUpperCase())
+        ? String(patch.method).toUpperCase()
+        : current.method,
+      url: patch.url !== undefined ? String(patch.url).trim() : current.url,
+      headers: patch.headers && typeof patch.headers === 'object' ? patch.headers : current.headers,
+      bodyTemplate: patch.bodyTemplate !== undefined ? String(patch.bodyTemplate) : current.bodyTemplate,
+      responsePath: patch.responsePath !== undefined ? String(patch.responsePath).trim() : current.responsePath,
+    };
+    this.state.tools[idx] = updated;
+    this.pool
+      .query(
+        `UPDATE tools SET name=$2, enabled=$3, description=$4, match_type=$5, pattern=$6, method=$7, url=$8, headers=$9::jsonb, body_template=$10, response_path=$11 WHERE id=$1`,
+        [updated.id, updated.name, updated.enabled, updated.description, updated.matchType, updated.pattern, updated.method, updated.url, JSON.stringify(updated.headers), updated.bodyTemplate, updated.responsePath]
+      )
+      .catch((e) => console.error('[db] updateTool:', e.message));
+    return updated;
+  }
+
+  deleteTool(id) {
+    if (!Array.isArray(this.state.tools)) return false;
+    const before = this.state.tools.length;
+    this.state.tools = this.state.tools.filter((t) => t.id !== id);
+    if (this.state.tools.length === before) return false;
+    this.pool.query('DELETE FROM tools WHERE id = $1', [id]).catch((e) => console.error('[db] deleteTool:', e.message));
+    return true;
+  }
+
+  matchTools(text) {
+    if (!text) return [];
+    const normalized = text.trim().toLowerCase();
+    const matched = [];
+    for (const tool of this.state.tools || []) {
+      if (!tool.enabled || !tool.pattern || !tool.url) continue;
+      const pattern = tool.pattern.trim();
+      if (tool.matchType === 'exact' && normalized === pattern.toLowerCase()) matched.push(tool);
+      else if (tool.matchType === 'contains' && normalized.includes(pattern.toLowerCase())) matched.push(tool);
+      else if (tool.matchType === 'regex') {
+        try {
+          if (new RegExp(pattern, 'i').test(text)) matched.push(tool);
+        } catch {
+          // ignore invalid regex
+        }
+      }
+    }
+    return matched;
   }
 
   getHistory(userId, limit) {

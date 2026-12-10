@@ -40,6 +40,7 @@ export function createDefaultState() {
         welcomeMessage: 'Xin chào! Tôi là trợ lý AI. Bạn cần hỗ trợ thông tin gì ạ?',
         fallbackMessage: 'Xin lỗi, hệ thống AI đang bận. Vui lòng thử lại sau ít phút.',
       },
+      flowEdges: [],
     },
     rules: [
       {
@@ -59,6 +60,47 @@ export function createDefaultState() {
         pattern: '/hotline',
         mode: 'direct',
         reply: 'Hotline hỗ trợ trực tiếp: 1900 0000 (8:00 - 21:00 hàng ngày).',
+      },
+    ],
+    tools: [
+      {
+        id: 'tool-weather-hcm',
+        name: 'Thời tiết TP.HCM (Open-Meteo)',
+        enabled: true,
+        description: 'Lấy nhiệt độ, độ ẩm, tốc độ gió hiện tại tại TP.HCM (miễn phí, không cần API key)',
+        matchType: 'regex',
+        pattern: '(thời tiết|nhiệt độ|trời mưa|nắng|weather)',
+        method: 'GET',
+        url: 'https://api.open-meteo.com/v1/forecast?latitude=10.7769&longitude=106.7009&current=temperature_2m,relative_humidity_2m,apparent_temperature,rain,wind_speed_10m&timezone=Asia%2FHo_Chi_Minh',
+        headers: {},
+        bodyTemplate: '',
+        responsePath: 'current',
+      },
+      {
+        id: 'tool-fun-fact',
+        name: 'Sự thật thú vị (Useless Facts)',
+        enabled: true,
+        description: 'Lấy một sự thật thú vị ngẫu nhiên để AI dịch sang tiếng Việt kể lại',
+        matchType: 'regex',
+        pattern: '(fact|sự thật|fun fact|thú vị|kể gì đi)',
+        method: 'GET',
+        url: 'https://uselessfacts.jsph.pl/api/v2/facts/random?language=en',
+        headers: {},
+        bodyTemplate: '',
+        responsePath: 'text',
+      },
+      {
+        id: 'tool-lunch-cmt8',
+        name: 'Gợi ý ăn trưa 285 CMT8 (≤ 500m)',
+        enabled: true,
+        description: 'Random quán ăn trưa thật trong bán kính đi bộ <= 500m quanh Viettel Complex 285 CMT8',
+        matchType: 'regex',
+        pattern: '(antrua|ăn trưa|ăn gì|trưa nay|chốt quán|đói bụng)',
+        method: 'GET',
+        url: 'http://127.0.0.1:3005/api/public/lunch-cmt8',
+        headers: {},
+        bodyTemplate: '',
+        responsePath: '',
       },
     ],
     logs: [],
@@ -196,6 +238,7 @@ export class Store {
         historyLimit: config.ai.historyLimit,
       },
       messages: { ...config.messages },
+      flowEdges: Array.isArray(config.flowEdges) ? config.flowEdges : [],
     };
   }
 
@@ -252,6 +295,18 @@ export class Store {
       if (typeof patch.messages.fallbackMessage === 'string') {
         next.messages.fallbackMessage = patch.messages.fallbackMessage;
       }
+    }
+
+    if (Array.isArray(patch.flowEdges)) {
+      next.flowEdges = patch.flowEdges
+        .filter((e) => e && e.source && e.target)
+        .map((e) => ({
+          id: String(e.id || `edge-${e.source}-${e.target}`),
+          source: String(e.source),
+          target: String(e.target),
+          sourceHandle: e.sourceHandle ? String(e.sourceHandle) : null,
+          targetHandle: e.targetHandle ? String(e.targetHandle) : null,
+        }));
     }
 
     this.state.config = next;
@@ -324,6 +379,86 @@ export class Store {
       }
     }
     return null;
+  }
+
+  getTools() {
+    return this.state.tools || [];
+  }
+
+  addTool(input) {
+    if (!Array.isArray(this.state.tools)) this.state.tools = [];
+    const tool = {
+      id: `tool-${crypto.randomBytes(4).toString('hex')}`,
+      name: String(input.name || 'Tool API mới').trim(),
+      enabled: input.enabled !== false,
+      description: String(input.description || '').trim(),
+      matchType: ['contains', 'exact', 'regex'].includes(input.matchType) ? input.matchType : 'regex',
+      pattern: String(input.pattern || '').trim(),
+      method: ['GET', 'POST', 'PUT'].includes(String(input.method || 'GET').toUpperCase())
+        ? String(input.method).toUpperCase()
+        : 'GET',
+      url: String(input.url || '').trim(),
+      headers: input.headers && typeof input.headers === 'object' ? input.headers : {},
+      bodyTemplate: String(input.bodyTemplate || ''),
+      responsePath: String(input.responsePath || '').trim(),
+    };
+    this.state.tools.unshift(tool);
+    this.save();
+    return tool;
+  }
+
+  updateTool(id, patch) {
+    if (!Array.isArray(this.state.tools)) return null;
+    const idx = this.state.tools.findIndex((t) => t.id === id);
+    if (idx === -1) return null;
+    const current = this.state.tools[idx];
+    const updated = {
+      ...current,
+      name: patch.name !== undefined ? String(patch.name).trim() : current.name,
+      enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : current.enabled,
+      description: patch.description !== undefined ? String(patch.description).trim() : current.description,
+      matchType: ['contains', 'exact', 'regex'].includes(patch.matchType) ? patch.matchType : current.matchType,
+      pattern: patch.pattern !== undefined ? String(patch.pattern).trim() : current.pattern,
+      method: ['GET', 'POST', 'PUT'].includes(String(patch.method || '').toUpperCase())
+        ? String(patch.method).toUpperCase()
+        : current.method,
+      url: patch.url !== undefined ? String(patch.url).trim() : current.url,
+      headers: patch.headers && typeof patch.headers === 'object' ? patch.headers : current.headers,
+      bodyTemplate: patch.bodyTemplate !== undefined ? String(patch.bodyTemplate) : current.bodyTemplate,
+      responsePath: patch.responsePath !== undefined ? String(patch.responsePath).trim() : current.responsePath,
+    };
+    this.state.tools[idx] = updated;
+    this.save();
+    return updated;
+  }
+
+  deleteTool(id) {
+    if (!Array.isArray(this.state.tools)) return false;
+    const before = this.state.tools.length;
+    this.state.tools = this.state.tools.filter((t) => t.id !== id);
+    if (this.state.tools.length === before) return false;
+    this.save();
+    return true;
+  }
+
+  matchTools(text) {
+    if (!text) return [];
+    const normalized = text.trim().toLowerCase();
+    const matched = [];
+    for (const tool of this.state.tools || []) {
+      if (!tool.enabled || !tool.pattern || !tool.url) continue;
+      const pattern = tool.pattern.trim();
+      if (tool.matchType === 'exact' && normalized === pattern.toLowerCase()) matched.push(tool);
+      else if (tool.matchType === 'contains' && normalized.includes(pattern.toLowerCase())) matched.push(tool);
+      else if (tool.matchType === 'regex') {
+        try {
+          if (new RegExp(pattern, 'i').test(text)) matched.push(tool);
+        } catch {
+          // ignore invalid regex
+        }
+      }
+    }
+    return matched;
   }
 
   getHistory(userId, limit) {

@@ -44,6 +44,7 @@ export default function App() {
   const [config, setConfig] = useState(null);
   const [stats, setStats] = useState({ totalMessages: 0, aiReplies: 0, ruleHits: 0, activeUsers: 0, errors: 0 });
   const [rules, setRules] = useState([]);
+  const [tools, setTools] = useState([]);
   const [logs, setLogs] = useState([]);
 
   const [copied, setCopied] = useState(false);
@@ -85,14 +86,19 @@ export default function App() {
     setRules(data.rules || []);
   }, [api]);
 
+  const loadTools = useCallback(async () => {
+    const data = await api('/api/tools');
+    setTools(data.tools || []);
+  }, [api]);
+
   const loadLogs = useCallback(async () => {
     const data = await api('/api/logs');
     setLogs(data.logs || []);
   }, [api]);
 
   const loadAll = useCallback(async () => {
-    await Promise.all([loadConfig(), loadStats(), loadRules(), loadLogs()]);
-  }, [loadConfig, loadStats, loadRules, loadLogs]);
+    await Promise.all([loadConfig(), loadStats(), loadRules(), loadTools(), loadLogs()]);
+  }, [loadConfig, loadStats, loadRules, loadTools, loadLogs]);
 
   useEffect(() => {
     (async () => {
@@ -261,7 +267,10 @@ export default function App() {
                     setActiveTab(t.id);
                     setMobileMenuOpen(false);
                     if (t.id === 'logs') loadLogs();
-                    if (t.id === 'rules') loadRules();
+                    if (t.id === 'rules') {
+                      loadRules();
+                      loadTools();
+                    }
                     if (t.id === 'overview') loadStats();
                   }}
                   className="flex items-center gap-2.5 rounded px-3 py-2 text-xs font-medium transition cursor-pointer text-left"
@@ -340,7 +349,11 @@ export default function App() {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 p-5 lg:p-8 max-w-6xl w-full mx-auto">
+        <main
+          className={`flex-1 p-5 lg:p-8 w-full mx-auto ${
+            activeTab === 'rules' ? 'max-w-none' : 'max-w-6xl'
+          }`}
+        >
           <header
             className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 mb-7"
             style={{ borderBottom: '1px solid var(--hairline)' }}
@@ -371,7 +384,16 @@ export default function App() {
             <AiTab config={config} api={api} onSaved={loadConfig} showToast={showToast} />
           )}
           {activeTab === 'rules' && (
-            <RulesTab rules={rules} api={api} onReload={loadRules} showToast={showToast} />
+            <RulesTab
+              rules={rules}
+              tools={tools}
+              config={config}
+              api={api}
+              onReload={loadRules}
+              onReloadTools={loadTools}
+              onConfigSaved={loadConfig}
+              showToast={showToast}
+            />
           )}
           {activeTab === 'logs' && (
             <LogsTab
