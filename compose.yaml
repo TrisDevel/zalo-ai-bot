@@ -1,0 +1,40 @@
+name: zalo-ai-bot
+
+services:
+  zalo-postgres:
+    image: pgvector/pgvector:pg16
+    container_name: zalo-ai-bot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zalo_ai_bot
+      POSTGRES_USER: zalo_bot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zalo_bot_secret_2026}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - zalo_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zalo_bot -d zalo_ai_bot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  zalo-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: zalo-ai-bot-app
+    restart: unless-stopped
+    depends_on:
+      zalo-postgres:
+        condition: service_healthy
+    ports:
+      - "3005:3005"
+    environment:
+      PORT: "3005"
+      DATABASE_URL: "postgresql://zalo_bot:${POSTGRES_PASSWORD:-zalo_bot_secret_2026}@zalo-postgres:5432/zalo_ai_bot"
+    volumes:
+      - ./data:/app/data
+
+volumes:
+  zalo_pg_data:

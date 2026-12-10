@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from './store.js';
+import { PostgresStore } from './db.js';
 import {
   verifyBotSecretToken,
   verifyZaloSignature,
@@ -171,8 +172,15 @@ async function processIncomingMessage(store, { source, userId, text, eventType, 
   };
 }
 
-export function createAppServer({ storePath, adminUser, adminPassword } = {}) {
-  const store = new Store(storePath, { adminUser, adminPassword });
+export function createAppServer({ storePath, databaseUrl, adminUser, adminPassword } = {}) {
+  const dbUrl = databaseUrl ?? process.env.DATABASE_URL;
+  const store = dbUrl
+    ? new PostgresStore(dbUrl, {
+        jsonFallbackPath: storePath || path.join(__dirname, '..', 'data', 'store.json'),
+        adminUser,
+        adminPassword,
+      })
+    : new Store(storePath, { adminUser, adminPassword });
 
   const server = http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
@@ -191,7 +199,11 @@ export function createAppServer({ storePath, adminUser, adminPassword } = {}) {
     try {
       // Health check
       if (req.method === 'GET' && pathname === '/health') {
-        return sendJson(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
+        return sendJson(res, 200, {
+          ok: true,
+          db: store instanceof PostgresStore ? 'postgres' : 'json',
+          uptime: Math.round(process.uptime()),
+        });
       }
 
       // Zalo Webhook verification (GET)
@@ -558,11 +570,20 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const port = Number(process.env.PORT || 3005);
   const { server, store } = createAppServer();
-  server.listen(port, '0.0.0.0', () => {
-    console.log(`Zalo AI Bot Dashboard & Webhook running at http://localhost:${port}`);
-    console.log(`Webhook URL (local): http://localhost:${port}/webhook/zalo`);
-    if (store.initialGeneratedPassword) {
-      console.log(`[AUTH] Initial admin login -> username: ${store.state.auth.username} | password: ${store.initialGeneratedPassword}`);
+  (async () => {
+    if (typeof store.init === 'function') {
+      await store.init();
+      console.log('[db] Connected to PostgreSQL');
     }
+    server.listen(port, '0.0.0.0', () => {
+      console.log(`Zalo AI Bot Dashboard & Webhook running at http://localhost:${port}`);
+      console.log(`Webhook URL (local): http://localhost:${port}/webhook/zalo`);
+      if (store.initialGeneratedPassword) {
+        console.log(`[AUTH] Initial admin login -> username: ${store.state.auth.username} | password: ${store.initialGeneratedPassword}`);
+      }
+    });
+  })().catch((err) => {
+    console.error('[server] Failed to start:', err);
+    process.exit(1);
   });
 }

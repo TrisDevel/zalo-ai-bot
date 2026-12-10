@@ -9,5 +9,8 @@
     "dev:client": "npm --prefix client run dev",
     "start": "node src/server.js",
     "test": "node --test test/server.test.js"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
   }
 }
