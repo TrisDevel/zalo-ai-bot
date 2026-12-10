@@ -1,0 +1,13 @@
+{
+  "name": "zalo-ai-bot",
+  "version": "1.0.0",
+  "description": "Zalo Bot Platform & OA Webhook + Custom AI Studio (ReactJS + Node.js)",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "build": "npm --prefix client run build",
+    "dev:client": "npm --prefix client run dev",
+    "start": "node src/server.js",
+    "test": "node --test test/server.test.js"
+  }
+}
