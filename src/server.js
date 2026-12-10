@@ -349,6 +349,29 @@ export function createAppServer({ storePath, databaseUrl, adminUser, adminPasswo
         );
       }
 
+      // Internal service-to-service chat endpoint (e.g. Radio Room @bot)
+      if (req.method === 'POST' && pathname === '/api/internal/chat') {
+        const expectedSecret = process.env.INTERNAL_BOT_SECRET || 'radio-zalo-internal-2026';
+        const providedSecret = req.headers['x-internal-bot-secret'];
+        if (!providedSecret || providedSecret !== expectedSecret) {
+          return sendJson(res, 401, { ok: false, error: 'Unauthorized internal secret' });
+        }
+        const body = JSON.parse((await readRawBody(req)) || '{}');
+        const userId = String(body.userId || 'radio-room').trim();
+        const text = String(body.message || '').trim();
+        if (!text) {
+          return sendJson(res, 400, { ok: false, error: 'Tin nhắn không được để trống.' });
+        }
+        const result = await processIncomingMessage(store, {
+          source: String(body.source || 'radio-room'),
+          userId,
+          text,
+          eventType: 'text',
+          rawEvent: { internal: true, userId, userName: body.userName || '', message: text },
+        });
+        return sendJson(res, 200, { ok: true, ...result });
+      }
+
       // Require authenticated session for all other /api/* endpoints
       if (pathname.startsWith('/api/')) {
         const session = getSessionFromRequest(req, store.state.auth.sessionSecret);

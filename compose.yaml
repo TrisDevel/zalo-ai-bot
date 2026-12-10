@@ -33,6 +33,7 @@ services:
     environment:
       PORT: "3005"
       DATABASE_URL: "postgresql://zalo_bot:${POSTGRES_PASSWORD:-zalo_bot_secret_2026}@zalo-postgres:5432/zalo_ai_bot"
+      INTERNAL_BOT_SECRET: "${INTERNAL_BOT_SECRET:-radio-zalo-internal-2026}"
     volumes:
       - ./data:/app/data
 
